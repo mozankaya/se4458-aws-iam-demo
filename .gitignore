@@ -1,0 +1,32 @@
+# Secrets – never commit
+.env
+.env.*
+config.yaml
+credentials
+*.pem
+*.key
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+crash.log
+.terraform.lock.hcl
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Lambda packages
+*.zip
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+
+# Claude Code personal settings
+.claude/settings.local.json

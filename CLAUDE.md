@@ -32,7 +32,6 @@ Demonstrate the core concepts of AWS IAM live: users, groups, roles, identity-ba
 - Fallback if the MFA condition fails: unconditional explicit deny on delete for Admin.
 - Access keys: each demo user gets **two** access keys (the IAM maximum), one for Emir and one for Ozan, so both can run the demo from their own machine and each key can be deleted on its own.
 - CloudTrail: no setup. Event history keeps management events for 90 days; the denied `AssumeRole` shows there with `errorCode: AccessDenied`. S3 object operations are data events and do **not** appear in Event history.
-- Ozan's own IAM user `ozan-dev`: may assume the three demo roles, `lambda:InvokeFunction`, `cloudtrail:LookupEvents`.
 
 ## Demo scenarios (in this order)
 

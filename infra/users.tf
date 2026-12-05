@@ -3,27 +3,18 @@
 # hand (see README.md), never here: Terraform state would hold the secret.
 resource "aws_iam_user" "demo" {
   for_each      = local.roles
-  name          = each.value.user
+  name          = each.value
   force_destroy = true # destroy also removes the hand-made access keys and MFA
 }
 
-resource "aws_iam_group" "demo" {
-  for_each = local.roles
-  name     = each.value.group
-}
-
-resource "aws_iam_user_group_membership" "demo" {
-  for_each = local.roles
-  user     = aws_iam_user.demo[each.key].name
-  groups   = [aws_iam_group.demo[each.key].name]
-}
-
-# The only permission of each group: assume its own role, and no other role.
+# The only permission of each user: assume its own role, and no other role.
 # This, not the trust policy, decides who may use which role.
-resource "aws_iam_group_policy" "assume_own_role" {
+# (No IAM groups: the AWS free plan's SCPs deny iam:CreateGroup; AWS wants
+# people to sign in through IAM Identity Center instead.)
+resource "aws_iam_user_policy" "assume_own_role" {
   for_each = local.roles
   name     = "assume-iamdemo-${each.key}"
-  group    = aws_iam_group.demo[each.key].name
+  user     = aws_iam_user.demo[each.key].name
 
   policy = jsonencode({
     Version = "2012-10-17"

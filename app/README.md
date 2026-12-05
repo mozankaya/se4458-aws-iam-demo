@@ -67,4 +67,4 @@ python -m unittest discover tests
 | 8b | admin-user → admin, with MFA code | S3 tab | Delete the same file | ✅ |
 | 9 | – | AWS console | CloudTrail → Event history, Event name = AssumeRole | Denied call from 7 |
 
-Scenario 9: the event can take a few minutes to appear. If it is not in `eu-central-1`, check `us-east-1` too (calls to the global STS endpoint are logged there).
+Scenario 9: the event can take a few minutes to appear. If it is not in `eu-north-1`, check `us-east-1` too (calls to the global STS endpoint are logged there).

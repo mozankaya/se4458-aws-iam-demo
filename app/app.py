@@ -165,7 +165,7 @@ with tab_log:
         st.dataframe(state.log, hide_index=True)
         st.caption(
             "A denied AssumeRole also appears in CloudTrail → Event history (errorCode: AccessDenied). "
-            "If it is not in eu-central-1, check us-east-1 too."
+            "If it is not in eu-north-1, check us-east-1 too."
         )
     else:
         st.info("No calls yet.")

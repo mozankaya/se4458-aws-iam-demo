@@ -10,13 +10,15 @@ terraform {
 }
 
 locals {
-  region = "eu-central-1"
+  # The home region of the AWS free plan project: the account's service control
+  # policies (SCPs) block creating S3 buckets and Lambda functions elsewhere.
+  region = "eu-north-1"
 
-  # One entry per role: the group that may assume it and the demo user in that group.
+  # One entry per role: the demo user who may assume it.
   roles = {
-    developer = { group = "Developers", user = "ayse" }
-    analyst   = { group = "Analysts", user = "mehmet" }
-    admin     = { group = "Admins", user = "admin-user" }
+    developer = "ayse"
+    analyst   = "mehmet"
+    admin     = "admin-user"
   }
 }
 

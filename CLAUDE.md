@@ -6,19 +6,19 @@ Everything in this repository (code, comments, docs, commit messages, PR descrip
 
 ## Goal
 
-Demonstrate the core concepts of AWS IAM live: users, groups, roles, identity-based and trust policies, least privilege, temporary credentials with STS, implicit vs. explicit deny, MFA conditions, service roles (Lambda), and auditing with CloudTrail. The app itself stays simple; the focus is the IAM setup.
+Demonstrate the core concepts of AWS IAM live: users, roles, identity-based and trust policies, least privilege, temporary credentials with STS, implicit vs. explicit deny, MFA conditions, service roles (Lambda), and auditing with CloudTrail. The app itself stays simple; the focus is the IAM setup.
 
 ## Scenario
 
-- One region: `eu-central-1`.
+- One region: `eu-north-1` (Stockholm). The AWS account is an AWS free plan project; its AWS-managed service control policies (SCPs) block creating S3 buckets and Lambda functions in other regions, and deny `iam:CreateGroup`.
 - S3 buckets: `iamdemo-<suffix>-dev` (developer files) and `iamdemo-<suffix>-reports` (company reports). Called "dev" and "reports" in docs. Real names live in `config.yaml`.
 - The bucket suffix is **exactly 4 characters** (Terraform: `random_id` with `byte_length = 2`). The policies match the buckets as `iamdemo-????-dev` / `iamdemo-????-reports` (`?` = one character), because IAM's `*` also matches `/` and `iamdemo-*-dev/*` would reach objects in the reports bucket. Any other suffix length makes every role match no bucket.
-- Users and groups: `ayse` → Developers, `mehmet` → Analysts, `admin-user` → Admins (virtual MFA device, created manually with the device name `admin-user`). The users have no S3 permissions of their own; all S3 access comes from a role.
-- Flow: user (own AWS CLI profile) → `sts:AssumeRole`, allowed by the group's policy → temporary credentials → S3. Lambda: Lambda → service role → S3.
+- Users: `ayse` (developer), `mehmet` (analyst), `admin-user` (admin; virtual MFA device, created manually with the device name `admin-user`). No IAM groups: the free plan SCP denies them, because AWS wants people to sign in through IAM Identity Center. The users have no S3 permissions of their own; all S3 access comes from a role.
+- Flow: user (own AWS CLI profile) → `sts:AssumeRole`, allowed by the user's own policy → temporary credentials → S3. Lambda: Lambda → service role → S3.
 
 ## IAM setup
 
-- **Role trust policies** (developer, analyst, admin) trust the account (`arn:aws:iam::<ACCOUNT_ID>:root`). A group cannot be a trust policy principal, so **who may assume which role is decided by each group's policy**, which allows `sts:AssumeRole` only on its own role.
+- **Role trust policies** (developer, analyst, admin) trust the account (`arn:aws:iam::<ACCOUNT_ID>:root`), so **who may assume which role is decided by each user's policy**, which allows `sts:AssumeRole` only on that user's own role.
 - **Roles:** `iamdemo-developer`, `iamdemo-analyst`, `iamdemo-admin`.
 
 | Role | dev | reports | Note |

@@ -17,7 +17,7 @@ from pathlib import Path
 # Never read the real ~/.aws files in tests.
 os.environ["AWS_CONFIG_FILE"] = os.devnull
 os.environ["AWS_SHARED_CREDENTIALS_FILE"] = os.devnull
-os.environ["AWS_DEFAULT_REGION"] = "eu-central-1"
+os.environ["AWS_DEFAULT_REGION"] = "eu-north-1"
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "app"))
@@ -31,7 +31,7 @@ import iam_demo  # noqa: E402
 DEV = "iamdemo-ab12-dev"
 REPORTS = "iamdemo-ab12-reports"
 CONFIG = {
-    "region": "eu-central-1",
+    "region": "eu-north-1",
     "buckets": {"dev": DEV, "reports": REPORTS},
     "roles": {
         "developer": "arn:aws:iam::123456789012:role/iamdemo-developer",
@@ -45,7 +45,7 @@ CONFIG = {
 
 
 def fake_client(service):
-    return boto3.client(service, region_name="eu-central-1",
+    return boto3.client(service, region_name="eu-north-1",
                         aws_access_key_id="testing", aws_secret_access_key="testing")
 
 
@@ -126,7 +126,7 @@ class PolicyMatchingTest(unittest.TestCase):
         self.assertEqual(self.sids("analyst", "s3:GetObject", f"arn:aws:s3:::{DEV}/old-reports/a.txt"), [])
 
     def test_lambda_invoke_for_developer(self):
-        arn = "arn:aws:lambda:eu-central-1:123456789012:function:iamdemo-report-generator"
+        arn = "arn:aws:lambda:eu-north-1:123456789012:function:iamdemo-report-generator"
         self.assertEqual(self.sids("developer", "lambda:InvokeFunction", arn), ["InvokeReportLambda"])
 
     def test_condition_note(self):

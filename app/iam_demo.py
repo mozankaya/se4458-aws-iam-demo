@@ -2,23 +2,26 @@
 
 Flow: IAM user (local AWS CLI profile) -> STS AssumeRole -> temporary
 credentials -> S3 or Lambda. Every call returns a Result instead of raising,
-so the UI can show "success" or "AccessDenied" side by side.
+so the UI can show "success" or "AccessDenied" side by side and never crashes.
 """
 
 import json
+import re
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from pathlib import Path
 
 import boto3
 import yaml
-from botocore.exceptions import ClientError
+from botocore.exceptions import BotoCoreError, ClientError
 
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG_PATH = ROOT / "config.yaml"
 POLICIES_DIR = ROOT / "policies"
 
-SESSION_SECONDS = 3600  # 1 hour: no expiry during the demo, MFA code entered once
+# 1 hour. The role is assumed once and the Admin MFA code is entered once;
+# the app never re-assumes a role on its own.
+SESSION_SECONDS = 3600
 
 # UI operation -> IAM action it needs
 S3_ACTIONS = {
@@ -35,40 +38,66 @@ class Result:
     message: str
     error_code: str = ""
     deny_type: str = ""  # "Implicit" or "Explicit" when access was denied
+    key: str = ""        # object key written by the Lambda (used in scenario 3)
 
 
-def load_config() -> dict:
+def load_config():
+    """The settings from config.yaml, or None if the file does not exist yet."""
+    if not CONFIG_PATH.exists():
+        return None
     with open(CONFIG_PATH, encoding="utf-8") as f:
         return yaml.safe_load(f)
 
 
+# --- Errors --------------------------------------------------------------------
+
 def _failure(code: str, message: str) -> Result:
     """Turn an AWS error into a Result and classify the deny.
 
-    Explicit deny: a policy says "Deny" (AWS mentions "explicit deny").
+    Explicit deny: a policy says "Deny" (AWS often says "explicit deny").
     Implicit deny: no policy says "Allow", so the default deny applies.
+    run_s3 double-checks explicit denies against the policy files.
     """
     deny_type = ""
     if "AccessDenied" in code:
         deny_type = "Explicit" if "explicit deny" in message.lower() else "Implicit"
+    if code in ("ExpiredToken", "ExpiredTokenException"):
+        message = "The role session has expired: assume the role again. " + message
     return Result(False, message, code, deny_type)
 
 
-def _from_client_error(error: ClientError) -> Result:
-    err = error.response["Error"]
-    return _failure(err.get("Code", "Error"), err.get("Message", ""))
+def _from_error(error: Exception) -> Result:
+    """ClientError: AWS answered with an error (e.g. AccessDenied).
+    BotoCoreError: no answer at all (unknown profile, no credentials, no network)."""
+    if isinstance(error, ClientError):
+        err = error.response["Error"]
+        return _failure(err.get("Code", "Error"), err.get("Message", ""))
+    return Result(False, str(error), type(error).__name__)
 
 
-# --- Step 1: sign in as a user and assume a role ------------------------------------
+AWS_ERRORS = (ClientError, BotoCoreError)
 
-def user_session(config: dict, profile: str) -> boto3.Session:
-    """Session with the user's own long-term keys, WITHOUT a role.
+
+# --- Step 1: sign in as a user, with or without a role -----------------------------
+
+def _user_session(config: dict, profile: str) -> boto3.Session:
+    """Session with the user's own long-term keys (local AWS CLI profile)."""
+    return boto3.Session(profile_name=profile, region_name=config["region"])
+
+
+def sign_in_without_role(config: dict, profile: str):
+    """Use only the user's own keys, WITHOUT a role (scenario 0a).
 
     The demo users have no S3 permissions of their own, so every S3 call
-    from this session is denied. This shows that permissions come from the
-    role, not from the user (scenario 0a).
+    from this session is denied: permissions come from roles.
+    Returns (Result, session). The session is None if the sign-in fails.
     """
-    return boto3.Session(profile_name=profile, region_name=config["region"])
+    try:
+        session = _user_session(config, profile)
+        session.client("sts").get_caller_identity()  # checks that the keys work
+    except AWS_ERRORS as e:
+        return _from_error(e), None
+    return Result(True, f"Signed in as {profile} without a role"), session
 
 
 def assume_role(config: dict, profile: str, role: str, mfa_code: str = ""):
@@ -80,7 +109,9 @@ def assume_role(config: dict, profile: str, role: str, mfa_code: str = ""):
 
     Returns (Result, session). The session is None when STS refuses.
     """
-    sts = user_session(config, profile).client("sts")
+    if mfa_code and not re.fullmatch(r"\d{6}", mfa_code):
+        return Result(False, "The MFA code must be 6 digits.", "InvalidMFACode"), None
+
     params = {
         "RoleArn": config["roles"][role],
         "RoleSessionName": f"{profile}-demo",  # shows up in CloudTrail
@@ -91,9 +122,10 @@ def assume_role(config: dict, profile: str, role: str, mfa_code: str = ""):
         params["TokenCode"] = mfa_code
 
     try:
+        sts = _user_session(config, profile).client("sts")
         creds = sts.assume_role(**params)["Credentials"]
-    except ClientError as e:
-        return _from_client_error(e), None
+    except AWS_ERRORS as e:
+        return _from_error(e), None
 
     session = boto3.Session(
         aws_access_key_id=creds["AccessKeyId"],
@@ -107,13 +139,20 @@ def assume_role(config: dict, profile: str, role: str, mfa_code: str = ""):
 
 def whoami(session: boto3.Session) -> str:
     """ARN of the identity behind a session, e.g. assumed-role/iamdemo-analyst/mehmet-demo."""
-    return session.client("sts").get_caller_identity()["Arn"]
+    try:
+        return session.client("sts").get_caller_identity()["Arn"]
+    except AWS_ERRORS as e:
+        return f"(identity unknown: {_from_error(e).error_code})"
 
 
 # --- Step 2: S3 operations with the temporary credentials -------------------------
 
-def run_s3(session, operation: str, bucket: str, key: str = "", text: str = "") -> Result:
-    """Run one S3 operation. There is no permission check here: AWS decides."""
+def run_s3(session, role, operation: str, bucket: str, key: str = "", text: str = "") -> Result:
+    """Run one S3 operation. There is no permission check here: AWS decides.
+
+    `role` is the assumed role (None without a role); it is used only to
+    explain a deny, never to decide one.
+    """
     s3 = session.client("s3")
     try:
         if operation == "List":
@@ -129,8 +168,15 @@ def run_s3(session, operation: str, bucket: str, key: str = "", text: str = "") 
         if operation == "Delete":
             s3.delete_object(Bucket=bucket, Key=key)
             return Result(True, f"Deleted {key}")
-    except ClientError as e:
-        return _from_client_error(e)
+    except AWS_ERRORS as e:
+        result = _from_error(e)
+        # S3 may just say "Access Denied". If the role's policy has a Deny
+        # statement covering this call, the deny is explicit (scenario 8a).
+        if result.deny_type == "Implicit" and role:
+            statements = matching_statements(role, S3_ACTIONS[operation], resource_arn(operation, bucket, key))
+            if any(s.get("Effect") == "Deny" for s in statements):
+                result.deny_type = "Explicit"
+        return result
     raise ValueError(f"Unknown operation: {operation}")
 
 
@@ -147,11 +193,11 @@ def invoke_report_lambda(session, config: dict, bucket: str) -> Result:
             FunctionName=config["lambda_name"],
             Payload=json.dumps({"bucket": bucket}).encode(),
         )
-    except ClientError as e:
-        return _from_client_error(e)
-    payload = json.loads(resp["Payload"].read())
+        payload = json.loads(resp["Payload"].read())
+    except AWS_ERRORS as e:
+        return _from_error(e)
     if payload.get("ok"):
-        return Result(True, payload["message"])
+        return Result(True, payload["message"], key=payload.get("key", ""))
     return _failure(payload.get("error_code", "Error"), payload.get("message", str(payload)))
 
 
@@ -164,8 +210,10 @@ def _as_list(value) -> list:
 def matching_statements(role: str, action: str, resource_arn: str) -> list:
     """Statements of policies/<role>.json that cover this action on this resource.
 
-    Used to show *why* AWS allowed or denied a call. Wildcards such as
-    "s3:*" or "arn:aws:s3:::iamdemo-*-dev/*" are matched like IAM does.
+    Used to show *why* AWS allowed or denied a call. Wildcards are matched
+    like IAM does: "*" (any characters, also "/") and "?" (one character),
+    e.g. "s3:*" or "arn:aws:s3:::iamdemo-????-dev/*".
+    Conditions are NOT evaluated here; see condition_note().
     Returns [] if the file is missing or no statement matches (implicit deny).
     """
     path = POLICIES_DIR / f"{role}.json"
@@ -180,6 +228,13 @@ def matching_statements(role: str, action: str, resource_arn: str) -> list:
            any(fnmatchcase(resource_arn, r) for r in resources):
             matches.append(stmt)
     return matches
+
+
+def condition_note(statement: dict) -> str:
+    """A short note for statements that apply only under a condition."""
+    if "Condition" not in statement:
+        return ""
+    return "This statement applies only if its condition is met: " + json.dumps(statement["Condition"])
 
 
 def resource_arn(operation: str, bucket: str, key: str) -> str:

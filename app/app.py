@@ -1,6 +1,7 @@
 """Streamlit UI of the AWS IAM demo.
 
-Step 1 (sidebar): sign in as a demo IAM user and assume a role with STS.
+Step 1 (sidebar): sign in as a demo IAM user and assume a role with STS,
+                  or continue without a role.
 Step 2 (main):    try S3 operations with the temporary credentials, or
                   trigger the Lambda that uses its own service role.
 Every attempt is logged so the audience can compare allowed and denied calls.
@@ -18,11 +19,16 @@ import iam_demo
 st.set_page_config(page_title="AWS IAM Demo", page_icon="🔐", layout="wide")
 
 config = iam_demo.load_config()
+if config is None:
+    st.error("config.yaml is missing. Put it in the repository root; the format is in config.example.yaml.")
+    st.stop()
+
 state = st.session_state
-state.setdefault("session", None)  # boto3 session with temporary credentials
+state.setdefault("session", None)  # boto3 session (role or user's own keys)
 state.setdefault("role", None)
 state.setdefault("profile", None)
 state.setdefault("identity", None)
+state.setdefault("last_lambda_key", "")  # report written by the Lambda (scenario 3)
 state.setdefault("log", [])
 
 BUCKETS = {"dev": config["buckets"]["dev"], "reports": config["buckets"]["reports"]}
@@ -53,6 +59,13 @@ def actor() -> str:
     return f"{state.profile} as {state.role}" if state.role else f"{state.profile} (no role)"
 
 
+def sign_in(session, profile: str, role) -> None:
+    """Remember the new identity; on failure, sign out."""
+    state.session, state.profile = session, profile
+    state.role = role if session else None
+    state.identity = iam_demo.whoami(session) if session else None
+
+
 # --- Step 1: who am I? ---------------------------------------------------------
 
 with st.sidebar:
@@ -61,21 +74,20 @@ with st.sidebar:
     role = st.selectbox("Role to assume", list(config["roles"]))
     mfa_code = ""
     if role == "admin":
-        mfa_code = st.text_input("MFA code (leave empty for a session without MFA)", max_chars=6)
+        mfa_code = st.text_input("MFA code (leave empty for a session without MFA)", max_chars=6).strip()
 
-    if st.button("Assume role", type="primary", use_container_width=True):
-        result, session = iam_demo.assume_role(config, profile, role, mfa_code.strip())
-        state.session, state.profile = session, profile
-        state.role = role if session else None
-        state.identity = iam_demo.whoami(session) if session else None
+    if st.button("Assume role", type="primary", width="stretch"):
+        result, session = iam_demo.assume_role(config, profile, role, mfa_code)
+        sign_in(session, profile, role)
         label = "sts:AssumeRole" + (" + MFA" if mfa_code else "")
         record(profile, label, role, result)
 
-    if st.button("Continue without a role", use_container_width=True):
+    if st.button("Continue without a role", width="stretch"):
         # The user's own keys only: shows that the user alone has no S3 access.
-        state.session = iam_demo.user_session(config, profile)
-        state.profile, state.role = profile, None
-        state.identity = iam_demo.whoami(state.session)
+        result, session = iam_demo.sign_in_without_role(config, profile)
+        sign_in(session, profile, None)
+        if not result.ok:
+            record(profile, "sign in (no role)", profile, result)
 
     st.divider()
     if state.session:
@@ -104,6 +116,8 @@ with tab_lambda:
         target = st.radio("Ask the Lambda to write to", list(BUCKETS), horizontal=True, key="lambda_bucket")
         if st.button("Invoke Lambda", type="primary"):
             result = iam_demo.invoke_report_lambda(state.session, config, BUCKETS[target])
+            if result.key:
+                state.last_lambda_key = result.key
             record(f"Lambda (triggered by {actor()})", "s3:PutObject", target, result)
 
 # --- S3 with the assumed role ------------------------------------------------------
@@ -120,13 +134,15 @@ with tab_s3:
         target = col1.radio("Bucket", list(BUCKETS), horizontal=True)
         operation = col2.radio("Operation", list(iam_demo.S3_ACTIONS), horizontal=True)
 
-        key = "" if operation == "List" else st.text_input("Object key", value="report.txt")
+        # In reports, suggest the Lambda's last report (scenario 3).
+        default_key = state.last_lambda_key if target == "reports" and state.last_lambda_key else "report.txt"
+        key = "" if operation == "List" else st.text_input("Object key", value=default_key)
         text = st.text_area("File content", value="Hello from the IAM demo!") if operation == "Upload" else ""
 
         if st.button(f"Run {operation}", type="primary"):
             bucket = BUCKETS[target]
             action = iam_demo.S3_ACTIONS[operation]
-            result = iam_demo.run_s3(state.session, operation, bucket, key, text)
+            result = iam_demo.run_s3(state.session, state.role, operation, bucket, key, text)
             record(actor(), action, f"{target}/{key}", result)
 
             # Why? Show the statements of this role's policy that cover the call.
@@ -134,16 +150,22 @@ with tab_s3:
                 arn = iam_demo.resource_arn(operation, bucket, key)
                 statements = iam_demo.matching_statements(state.role, action, arn)
                 st.caption(f"Statements in policies/{state.role}.json that cover {action} on {arn}")
-                if statements:
-                    st.code(json.dumps(statements, indent=2), language="json")
-                else:
+                if not statements:
                     st.code("No statement covers this call → implicit deny", language=None)
+                for stmt in statements:
+                    st.code(json.dumps(stmt, indent=2), language="json")
+                    note = iam_demo.condition_note(stmt)
+                    if note:
+                        st.caption(note)
 
 # --- Activity log ---------------------------------------------------------------
 
 with tab_log:
     if state.log:
-        st.dataframe(state.log, use_container_width=True, hide_index=True)
-        st.caption("A denied AssumeRole also appears in CloudTrail → Event history (errorCode: AccessDenied).")
+        st.dataframe(state.log, hide_index=True)
+        st.caption(
+            "A denied AssumeRole also appears in CloudTrail → Event history (errorCode: AccessDenied). "
+            "If it is not in eu-north-1, check us-east-1 too."
+        )
     else:
         st.info("No calls yet.")

@@ -73,8 +73,9 @@ with st.sidebar:
     profile = st.selectbox("IAM user (AWS CLI profile)", config["profiles"])
     role = st.selectbox("Role to assume", list(config["roles"]))
     mfa_code = ""
-    if role == "admin":
-        mfa_code = st.text_input("MFA code (leave empty for a session without MFA)", max_chars=6).strip()
+    if iam_demo.needs_mfa(role):
+        # The role's trust policy requires MFA; leave empty to see the deny.
+        mfa_code = st.text_input("MFA code (this role requires MFA)", max_chars=6).strip()
 
     if st.button("Assume role", type="primary", width="stretch"):
         result, session = iam_demo.assume_role(config, profile, role, mfa_code)

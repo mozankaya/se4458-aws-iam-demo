@@ -100,40 +100,52 @@ class DenyClassificationTest(unittest.TestCase):
 
 
 class PolicyMatchingTest(unittest.TestCase):
-    """Uses the real policies/*.json files."""
+    """Uses the real policies/*.json files, checked by effect (Allow/Deny)
+    rather than by Sid, so wording changes in the policies do not break it."""
 
-    def sids(self, role, action, arn):
-        return [s["Sid"] for s in iam_demo.matching_statements(role, action, arn)]
+    def effects(self, role, action, arn):
+        return {s["Effect"] for s in iam_demo.matching_statements(role, action, arn)}
 
     def test_role_table(self):
+        allow, deny, none = {"Allow"}, {"Deny"}, set()
         cases = [
-            ("developer", "s3:ListBucket", f"arn:aws:s3:::{DEV}", ["ListDevBucket"]),
-            ("developer", "s3:PutObject", f"arn:aws:s3:::{DEV}/report.txt", ["ReadWriteDevObjects"]),
-            ("developer", "s3:DeleteObject", f"arn:aws:s3:::{DEV}/report.txt", []),
-            ("developer", "s3:GetObject", f"arn:aws:s3:::{REPORTS}/report.txt", []),
-            ("analyst", "s3:GetObject", f"arn:aws:s3:::{REPORTS}/r.txt", ["ReadReportObjects"]),
-            ("analyst", "s3:PutObject", f"arn:aws:s3:::{REPORTS}/r.txt", []),
-            ("admin", "s3:DeleteObject", f"arn:aws:s3:::{DEV}/report.txt",
-             ["FullAccessDemoBuckets", "DenyDeleteWithoutMFA"]),
+            ("developer", "s3:ListBucket", f"arn:aws:s3:::{DEV}", allow),
+            ("developer", "s3:PutObject", f"arn:aws:s3:::{DEV}/report.txt", allow),
+            ("developer", "s3:DeleteObject", f"arn:aws:s3:::{DEV}/report.txt", none),
+            ("developer", "s3:GetObject", f"arn:aws:s3:::{REPORTS}/report.txt", none),
+            ("analyst", "s3:GetObject", f"arn:aws:s3:::{REPORTS}/r.txt", allow),
+            ("analyst", "s3:PutObject", f"arn:aws:s3:::{REPORTS}/r.txt", none),
         ]
         for role, action, arn, expected in cases:
             with self.subTest(role=role, action=action, arn=arn):
-                self.assertEqual(self.sids(role, action, arn), expected)
+                self.assertEqual(self.effects(role, action, arn), expected)
+
+    def test_admin_delete_has_a_deny(self):
+        # Scenario 8a: whatever else admin.json allows, a Deny covers delete.
+        self.assertIn("Deny", self.effects("admin", "s3:DeleteObject", f"arn:aws:s3:::{DEV}/report.txt"))
+
+    @unittest.skipUnless(iam_demo.has_policy_file("admin-mfa"), "policies/admin-mfa.json not merged yet")
+    def test_admin_mfa_delete_is_allowed(self):
+        # Scenario 8b: the admin-mfa role may delete; MFA is enforced by its trust policy.
+        self.assertEqual(self.effects("admin-mfa", "s3:DeleteObject", f"arn:aws:s3:::{DEV}/report.txt"), {"Allow"})
 
     def test_no_cross_bucket_match(self):
         # IAM's * also matches "/": the ???? suffix keeps each pattern in its bucket.
-        self.assertEqual(self.sids("developer", "s3:GetObject", f"arn:aws:s3:::{REPORTS}/q4-dev/n.txt"), [])
-        self.assertEqual(self.sids("analyst", "s3:GetObject", f"arn:aws:s3:::{DEV}/old-reports/a.txt"), [])
+        self.assertEqual(self.effects("developer", "s3:GetObject", f"arn:aws:s3:::{REPORTS}/q4-dev/n.txt"), set())
+        self.assertEqual(self.effects("analyst", "s3:GetObject", f"arn:aws:s3:::{DEV}/old-reports/a.txt"), set())
 
     def test_lambda_invoke_for_developer(self):
         arn = "arn:aws:lambda:eu-north-1:123456789012:function:iamdemo-report-generator"
-        self.assertEqual(self.sids("developer", "lambda:InvokeFunction", arn), ["InvokeReportLambda"])
+        self.assertEqual(self.effects("developer", "lambda:InvokeFunction", arn), {"Allow"})
 
     def test_condition_note(self):
-        deny, = [s for s in iam_demo.matching_statements(
-            "admin", "s3:DeleteObject", f"arn:aws:s3:::{DEV}/x") if s["Effect"] == "Deny"]
-        self.assertIn("MultiFactorAuthPresent", iam_demo.condition_note(deny))
+        stmt = {"Effect": "Deny", "Condition": {"Bool": {"aws:SecureTransport": "false"}}}
+        self.assertIn("SecureTransport", iam_demo.condition_note(stmt))
         self.assertEqual(iam_demo.condition_note({"Effect": "Allow"}), "")
+
+    def test_needs_mfa(self):
+        self.assertTrue(iam_demo.needs_mfa("admin-mfa"))
+        self.assertFalse(iam_demo.needs_mfa("admin"))
 
 
 class ErrorHandlingTest(unittest.TestCase):

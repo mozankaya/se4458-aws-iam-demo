@@ -15,12 +15,12 @@ The app shows IAM decisions live: sign in as a demo user, assume a role with STS
 
 0. **Without a role:** "Continue without a role" uses only the user's own keys. The demo users have no S3 permissions of their own, so every S3 call is denied: permissions come from roles.
 1. **Sign in:** pick a demo user (`ayse`, `mehmet`, `admin-user`). Each is a local AWS CLI profile with long-term keys, used **only** to call `sts:AssumeRole`.
-2. **Assume role:** STS returns temporary credentials valid for 1 hour. The role is assumed once; the app never re-assumes it on its own. If the session expires, the app says so and you press "Assume role" again. For the admin role an MFA code field appears (6 digits, checked before calling STS); with a code the session carries `aws:MultiFactorAuthPresent = true`.
+2. **Assume role:** STS returns temporary credentials valid for 1 hour. The role is assumed once; the app never re-assumes it on its own. If the session expires, the app says so and you press "Assume role" again. For roles whose name ends in `-mfa` (the `admin-mfa` role) an MFA code field appears (6 digits, checked before calling STS). AWS checks MFA **only when the role is assumed**: the role's trust policy refuses the call without a valid code. The temporary credentials themselves carry no MFA information, so an MFA condition in a role's permission policy could never be met; that is why MFA protection is a separate role.
 3. **Act:** every S3 or Lambda call uses only the temporary credentials. The app has no permission checks of its own: AWS decides.
 4. **Explain:** the result shows the AWS error code, the deny type and the statements of `policies/<role>.json` that cover the call.
     - *Implicit deny:* no policy allows the call.
     - *Explicit deny:* a policy denies it. Detected from the AWS message or, if S3 only says "Access Denied", from a matching `Deny` statement in the role's policy file.
-    - Statements with a `Condition` get a note: they apply only if the condition is met. In 8b the `DenyDeleteWithoutMFA` statement is listed but does not apply, because the session has MFA.
+    - Statements with a `Condition` get a note: they apply only if the condition is met.
 5. **Errors never crash the app:** AWS errors and local ones (unknown profile, missing credentials, no network) are shown as results. Without `config.yaml` the app shows where to get it and stops.
 
 ## Run
@@ -63,8 +63,9 @@ python -m unittest discover tests
 | 5 | ayse → developer | S3 tab | Upload `report.txt` to dev | ✅ |
 | 6 | ayse → developer | S3 tab | Read from reports | ❌ implicit |
 | 7 | mehmet → admin | Sidebar | Assume role | ❌ implicit (STS) |
-| 8a | admin-user → admin, no MFA code | S3 tab | Delete `report.txt` in dev | ❌ explicit |
-| 8b | admin-user → admin, with MFA code | S3 tab | Delete the same file | ✅ |
+| 8a | admin-user → admin | S3 tab | Delete `report.txt` in dev | ❌ explicit (`s3:*` is allowed, but the Deny on delete wins) |
+| 8b | admin-user → admin-mfa, with MFA code | S3 tab | Delete the same file | ✅ |
+| 8c | admin-user → admin-mfa, no MFA code | Sidebar | Assume role | ❌ implicit (the trust policy requires MFA) |
 | 9 | – | AWS console | CloudTrail → Event history, Event name = AssumeRole | Denied call from 7 |
 
 Scenario 9: the event can take a few minutes to appear. If it is not in `eu-north-1`, check `us-east-1` too (calls to the global STS endpoint are logged there).

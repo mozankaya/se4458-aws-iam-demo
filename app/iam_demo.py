@@ -19,9 +19,20 @@ ROOT = Path(__file__).resolve().parent.parent
 CONFIG_PATH = ROOT / "config.yaml"
 POLICIES_DIR = ROOT / "policies"
 
-# 1 hour. The role is assumed once and the Admin MFA code is entered once;
+# 1 hour. The role is assumed once and the MFA code is entered once;
 # the app never re-assumes a role on its own.
 SESSION_SECONDS = 3600
+
+
+def needs_mfa(role: str) -> bool:
+    """Roles whose trust policy requires MFA end in "-mfa" (e.g. admin-mfa).
+
+    AWS checks MFA only when a role is assumed: the temporary credentials
+    from AssumeRole do not carry MFA information, so an MFA condition in a
+    role's permission policy can never be met. That is why MFA lives in the
+    trust policy of a separate role.
+    """
+    return role.endswith("-mfa")
 
 # UI operation -> IAM action it needs
 S3_ACTIONS = {
@@ -104,8 +115,8 @@ def assume_role(config: dict, profile: str, role: str, mfa_code: str = ""):
     """Ask STS for temporary credentials of `role`, signed in as `profile`.
 
     The user's long-term keys are used only for this call. If an MFA code is
-    given, the role session carries aws:MultiFactorAuthPresent = true, which
-    the Admin delete permission requires.
+    given, STS checks it now; the trust policy of an "-mfa" role refuses the
+    call without it. The returned session itself does not carry MFA info.
 
     Returns (Result, session). The session is None when STS refuses.
     """

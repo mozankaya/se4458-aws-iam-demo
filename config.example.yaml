@@ -4,6 +4,8 @@
 
 region: eu-central-1
 
+# <suffix> is exactly 4 characters (4 hex digits from Terraform): the policies
+# match the buckets as iamdemo-????-dev / iamdemo-????-reports.
 buckets:
   dev: iamdemo-<suffix>-dev              # S3 bucket names must be globally unique
   reports: iamdemo-<suffix>-reports

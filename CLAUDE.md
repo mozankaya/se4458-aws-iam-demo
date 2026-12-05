@@ -12,7 +12,8 @@ Demonstrate the core concepts of AWS IAM live: users, groups, roles, identity-ba
 
 - One region: `eu-central-1`.
 - S3 buckets: `iamdemo-<suffix>-dev` (developer files) and `iamdemo-<suffix>-reports` (company reports). Called "dev" and "reports" in docs. Real names live in `config.yaml`.
-- Users and groups: `ayse` → Developers, `mehmet` → Analysts, `admin-user` → Admins (virtual MFA device).
+- The bucket suffix is **exactly 4 characters** (Terraform: `random_id` with `byte_length = 2`). The policies match the buckets as `iamdemo-????-dev` / `iamdemo-????-reports` (`?` = one character), because IAM's `*` also matches `/` and `iamdemo-*-dev/*` would reach objects in the reports bucket. Any other suffix length makes every role match no bucket.
+- Users and groups: `ayse` → Developers, `mehmet` → Analysts, `admin-user` → Admins (virtual MFA device, created manually with the device name `admin-user`). The users have no S3 permissions of their own; all S3 access comes from a role.
 - Flow: user (own AWS CLI profile) → `sts:AssumeRole`, allowed by the group's policy → temporary credentials → S3. Lambda: Lambda → service role → S3.
 
 ## IAM setup
@@ -29,6 +30,7 @@ Demonstrate the core concepts of AWS IAM live: users, groups, roles, identity-ba
 
 - `s3:ListBucket` goes on the bucket ARN; `s3:GetObject` / `s3:PutObject` go on `bucket/*`.
 - Fallback if the MFA condition fails: unconditional explicit deny on delete for Admin.
+- Access keys: each demo user gets **two** access keys (the IAM maximum), one for Emir and one for Ozan, so both can run the demo from their own machine and each key can be deleted on its own.
 - CloudTrail: no setup. Event history keeps management events for 90 days; the denied `AssumeRole` shows there with `errorCode: AccessDenied`. S3 object operations are data events and do **not** appear in Event history.
 - Ozan's own IAM user `ozan-dev`: may assume the three demo roles, `lambda:InvokeFunction`, `cloudtrail:LookupEvents`.
 
@@ -36,6 +38,8 @@ Demonstrate the core concepts of AWS IAM live: users, groups, roles, identity-ba
 
 | # | Who | Action | Result | Deny type |
 | --- | --- | --- | --- | --- |
+| 0a | ayse, without a role | Lists dev | AccessDenied | Implicit (the user has no S3 permissions) |
+| 0b | ayse → Developer | Lists dev | Success (the permission comes from the role) | – |
 | 1 | Lambda (triggered as Developer) | Writes a report to reports | Success | – |
 | 2 | Lambda | Tries to write to dev | AccessDenied | Implicit |
 | 3 | Analyst | Reads the report from 1 | Success | – |
@@ -65,8 +69,9 @@ Demonstrate the core concepts of AWS IAM live: users, groups, roles, identity-ba
 
 - The repo is public: never commit AWS keys, `.env`, `config.yaml`, `*.tfstate*` or `.terraform/`.
 - Access keys of the demo users are created manually with the AWS CLI, **not** with Terraform (state would store the secret in plain text).
-- Claude Code writes code; `terraform apply` and `terraform destroy` are always run by a human. `.claude/settings.json` blocks them and blocks reading `.env`, `config.yaml` and `~/.aws/`.
+- Claude Code writes code; `terraform plan`, `terraform apply`, `terraform destroy` and all `aws` commands are always run by a human. `.claude/settings.json` blocks them for Claude Code's Bash tool and blocks reading `.env`, `config.yaml` and `~/.aws/`. On Windows with Git Bash, these Bash deny rules also turn Claude Code's PowerShell tool off, so it cannot be used to get around them.
 - Follow least privilege in policies; do not use `*` for resources or actions unless there is a stated reason.
 - Role sessions last 1 hour (the default maximum), so credentials do not expire during the demo and the Admin MFA code is entered only once.
 - Workflow: `infra` and `app` branches, merged into `main` through Pull Requests.
-- After the demo: `terraform destroy`, delete the manually created access keys, disable `ozan-dev`.
+- After the demo: delete the manually created access keys and the MFA device, then `terraform destroy` (steps in `infra/README.md`).
+- `.terraform.lock.hcl` is committed (it pins the provider versions); `*.tfplan` and `*_accessKeys.csv` are ignored.

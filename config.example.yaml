@@ -14,6 +14,7 @@ roles:
   developer: arn:aws:iam::<ACCOUNT_ID>:role/iamdemo-developer
   analyst: arn:aws:iam::<ACCOUNT_ID>:role/iamdemo-analyst
   admin: arn:aws:iam::<ACCOUNT_ID>:role/iamdemo-admin
+  admin-mfa: arn:aws:iam::<ACCOUNT_ID>:role/iamdemo-admin-mfa   # can only be assumed with an MFA code
 
 admin_mfa_serial: arn:aws:iam::<ACCOUNT_ID>:mfa/admin-user
 lambda_name: iamdemo-report-generator

@@ -1,0 +1,16 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "FullAccessDemoBucketsWithMFA",
+      "Effect": "Allow",
+      "Action": "s3:*",
+      "Resource": [
+        "arn:aws:s3:::iamdemo-????-dev",
+        "arn:aws:s3:::iamdemo-????-dev/*",
+        "arn:aws:s3:::iamdemo-????-reports",
+        "arn:aws:s3:::iamdemo-????-reports/*"
+      ]
+    }
+  ]
+}

@@ -31,7 +31,9 @@ Manual (not with Terraform):
 
 ## Setup
 
-Requirements: Terraform ≥ 1.6, AWS CLI v2, an AWS CLI profile with admin rights (here `emir-admin`). `lambda/handler.py` must be on this branch (merged from `app`): an empty `lambda/` folder cannot be zipped.
+**One click:** double-click `setup.cmd` (runs `setup.ps1`). It does every step below, asks before `terraform apply`, asks for two MFA codes, writes Emir's keys into his AWS CLI profiles and Ozan's keys into `%USERPROFILE%\iamdemo-ozan-profiles.ps1` (outside the repo: hand it over in person, then delete it). It can be run again; finished steps are skipped.
+
+The same steps by hand. Requirements: Terraform ≥ 1.6, AWS CLI v2, an AWS CLI profile with admin rights (here `emir-admin`). `lambda/handler.py` must be on this branch (merged from `app`): an empty `lambda/` folder cannot be zipped.
 
 ```powershell
 cd infra

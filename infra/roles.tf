@@ -1,6 +1,6 @@
 # Roles iamdemo-developer, iamdemo-analyst, iamdemo-admin.
-# Trust policy: the role trusts this account. A group cannot be a principal,
-# so the group policies in users.tf decide which user may assume which role.
+# Trust policy: the role trusts this account. The user policies in users.tf
+# decide which user may assume which role.
 resource "aws_iam_role" "demo" {
   for_each             = local.roles
   name                 = "iamdemo-${each.key}"

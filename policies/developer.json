@@ -20,7 +20,7 @@
       "Sid": "InvokeReportLambda",
       "Effect": "Allow",
       "Action": "lambda:InvokeFunction",
-      "Resource": "arn:aws:lambda:eu-central-1:*:function:iamdemo-report-generator"
+      "Resource": "arn:aws:lambda:eu-north-1:*:function:iamdemo-report-generator"
     }
   ]
 }

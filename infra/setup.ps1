@@ -12,7 +12,7 @@ $ErrorActionPreference = "Stop"
 $env:AWS_PAGER = ""                      # no pager for aws output
 Set-Location $PSScriptRoot               # the infra/ folder
 
-$Region    = "eu-central-1"
+$Region    = "eu-north-1"
 $DemoUsers = @("ayse", "mehmet", "admin-user")
 $OzanFile  = Join-Path $HOME "iamdemo-ozan-profiles.ps1"
 
@@ -138,7 +138,7 @@ $ErrorActionPreference = "Continue"
 $denied = $LASTEXITCODE -ne 0
 $ErrorActionPreference = "Stop"
 if ($denied) { Write-Host "AccessDenied, as expected" -ForegroundColor Green }
-else { throw "mehmet could assume the admin role: check the group policies!" }
+else { throw "mehmet could assume the admin role: check the user policies!" }
 
 Step "6. config.yaml"
 $config = Join-Path (Split-Path $PSScriptRoot) "config.yaml"

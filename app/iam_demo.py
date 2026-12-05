@@ -61,6 +61,16 @@ def _from_client_error(error: ClientError) -> Result:
 
 # --- Step 1: sign in as a user and assume a role ------------------------------------
 
+def user_session(config: dict, profile: str) -> boto3.Session:
+    """Session with the user's own long-term keys, WITHOUT a role.
+
+    The demo users have no S3 permissions of their own, so every S3 call
+    from this session is denied. This shows that permissions come from the
+    role, not from the user (scenario 0a).
+    """
+    return boto3.Session(profile_name=profile, region_name=config["region"])
+
+
 def assume_role(config: dict, profile: str, role: str, mfa_code: str = ""):
     """Ask STS for temporary credentials of `role`, signed in as `profile`.
 
@@ -70,7 +80,7 @@ def assume_role(config: dict, profile: str, role: str, mfa_code: str = ""):
 
     Returns (Result, session). The session is None when STS refuses.
     """
-    sts = boto3.Session(profile_name=profile, region_name=config["region"]).client("sts")
+    sts = user_session(config, profile).client("sts")
     params = {
         "RoleArn": config["roles"][role],
         "RoleSessionName": f"{profile}-demo",  # shows up in CloudTrail

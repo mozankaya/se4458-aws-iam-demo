@@ -48,6 +48,11 @@ def record(who: str, action: str, target: str, result: iam_demo.Result) -> None:
     })
 
 
+def actor() -> str:
+    """Who is acting right now, for the activity log."""
+    return f"{state.profile} as {state.role}" if state.role else f"{state.profile} (no role)"
+
+
 # --- Step 1: who am I? ---------------------------------------------------------
 
 with st.sidebar:
@@ -66,12 +71,18 @@ with st.sidebar:
         label = "sts:AssumeRole" + (" + MFA" if mfa_code else "")
         record(profile, label, role, result)
 
+    if st.button("Continue without a role", use_container_width=True):
+        # The user's own keys only: shows that the user alone has no S3 access.
+        state.session = iam_demo.user_session(config, profile)
+        state.profile, state.role = profile, None
+        state.identity = iam_demo.whoami(state.session)
+
     st.divider()
     if state.session:
         st.caption("Current identity")
         st.code(state.identity, language=None)
     else:
-        st.caption("No role assumed yet.")
+        st.caption("Not signed in yet.")
 
 
 st.title("🔐 AWS IAM Demo – Secure Company File Store")
@@ -93,7 +104,7 @@ with tab_lambda:
         target = st.radio("Ask the Lambda to write to", list(BUCKETS), horizontal=True, key="lambda_bucket")
         if st.button("Invoke Lambda", type="primary"):
             result = iam_demo.invoke_report_lambda(state.session, config, BUCKETS[target])
-            record(f"Lambda (triggered as {state.role})", "s3:PutObject", target, result)
+            record(f"Lambda (triggered by {actor()})", "s3:PutObject", target, result)
 
 # --- S3 with the assumed role ------------------------------------------------------
 
@@ -101,7 +112,10 @@ with tab_s3:
     if not state.session:
         st.info("Assume a role in the sidebar first.")
     else:
-        st.write(f"Acting as the **{state.role}** role (signed in as `{state.profile}`).")
+        if state.role:
+            st.write(f"Acting as the **{state.role}** role (signed in as `{state.profile}`).")
+        else:
+            st.write(f"Acting as **`{state.profile}` without a role** (the user's own permissions only).")
         col1, col2 = st.columns(2)
         target = col1.radio("Bucket", list(BUCKETS), horizontal=True)
         operation = col2.radio("Operation", list(iam_demo.S3_ACTIONS), horizontal=True)
@@ -113,10 +127,10 @@ with tab_s3:
             bucket = BUCKETS[target]
             action = iam_demo.S3_ACTIONS[operation]
             result = iam_demo.run_s3(state.session, operation, bucket, key, text)
-            record(f"{state.profile} as {state.role}", action, f"{target}/{key}", result)
+            record(actor(), action, f"{target}/{key}", result)
 
             # Why? Show the statements of this role's policy that cover the call.
-            if iam_demo.has_policy_file(state.role):
+            if state.role and iam_demo.has_policy_file(state.role):
                 arn = iam_demo.resource_arn(operation, bucket, key)
                 statements = iam_demo.matching_statements(state.role, action, arn)
                 st.caption(f"Statements in policies/{state.role}.json that cover {action} on {arn}")

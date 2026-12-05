@@ -12,6 +12,7 @@ The app shows IAM decisions live: sign in as a demo user, assume a role with STS
 
 ## How it works
 
+0. **Without a role:** "Continue without a role" uses only the user's own keys. The demo users have no S3 permissions of their own, so every S3 call is denied: permissions come from roles.
 1. **Sign in:** pick a demo user (`ayse`, `mehmet`, `admin-user`). Each is a local AWS CLI profile with long-term keys, used **only** to call `sts:AssumeRole`.
 2. **Assume role:** STS returns temporary credentials valid for 1 hour. For the admin role an MFA code field appears; with a code the session carries `aws:MultiFactorAuthPresent = true`.
 3. **Act:** every S3 or Lambda call uses only the temporary credentials. The app has no permission checks of its own: AWS decides.
@@ -42,6 +43,8 @@ Needed first:
 
 | # | Sidebar | Where | Action | Expected |
 | --- | --- | --- | --- | --- |
+| 0a | ayse, **Continue without a role** | S3 tab | List dev | ❌ implicit (the user has no S3 permissions) |
+| 0b | ayse → developer | S3 tab | List dev | ✅ (the permission comes from the role) |
 | 1 | ayse → developer | Lambda tab | Write to reports | ✅ |
 | 2 | ayse → developer | Lambda tab | Write to dev | ❌ implicit |
 | 3 | mehmet → analyst | S3 tab | Read the Lambda's report in reports (List first to see its key) | ✅ |

@@ -41,6 +41,9 @@ if (-not (Get-Command aws -ErrorAction SilentlyContinue)) {
 
 $AdminProfile = Read-Host "Your admin AWS CLI profile (Enter = emir-admin)"
 if (-not $AdminProfile) { $AdminProfile = "emir-admin" }
+if ((Run aws configure list-profiles) -notcontains $AdminProfile) {
+    throw "AWS CLI profile '$AdminProfile' not found. Create an admin IAM user's access key in the console, then run: aws configure --profile $AdminProfile"
+}
 $env:AWS_PROFILE = $AdminProfile
 Run aws sts get-caller-identity --output table
 

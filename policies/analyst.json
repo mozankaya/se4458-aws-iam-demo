@@ -5,13 +5,13 @@
       "Sid": "ListReportsBucket",
       "Effect": "Allow",
       "Action": "s3:ListBucket",
-      "Resource": "arn:aws:s3:::iamdemo-*-reports"
+      "Resource": "arn:aws:s3:::iamdemo-????-reports"
     },
     {
       "Sid": "ReadReportObjects",
       "Effect": "Allow",
       "Action": "s3:GetObject",
-      "Resource": "arn:aws:s3:::iamdemo-*-reports/*"
+      "Resource": "arn:aws:s3:::iamdemo-????-reports/*"
     }
   ]
 }

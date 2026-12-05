@@ -5,7 +5,7 @@
       "Sid": "ListDevBucket",
       "Effect": "Allow",
       "Action": "s3:ListBucket",
-      "Resource": "arn:aws:s3:::iamdemo-*-dev"
+      "Resource": "arn:aws:s3:::iamdemo-????-dev"
     },
     {
       "Sid": "ReadWriteDevObjects",
@@ -14,7 +14,7 @@
         "s3:GetObject",
         "s3:PutObject"
       ],
-      "Resource": "arn:aws:s3:::iamdemo-*-dev/*"
+      "Resource": "arn:aws:s3:::iamdemo-????-dev/*"
     },
     {
       "Sid": "InvokeReportLambda",

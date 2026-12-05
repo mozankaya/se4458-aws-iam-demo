@@ -6,10 +6,10 @@
       "Effect": "Allow",
       "Action": "s3:*",
       "Resource": [
-        "arn:aws:s3:::iamdemo-*-dev",
-        "arn:aws:s3:::iamdemo-*-dev/*",
-        "arn:aws:s3:::iamdemo-*-reports",
-        "arn:aws:s3:::iamdemo-*-reports/*"
+        "arn:aws:s3:::iamdemo-????-dev",
+        "arn:aws:s3:::iamdemo-????-dev/*",
+        "arn:aws:s3:::iamdemo-????-reports",
+        "arn:aws:s3:::iamdemo-????-reports/*"
       ]
     },
     {
@@ -17,8 +17,8 @@
       "Effect": "Deny",
       "Action": "s3:DeleteObject",
       "Resource": [
-        "arn:aws:s3:::iamdemo-*-dev/*",
-        "arn:aws:s3:::iamdemo-*-reports/*"
+        "arn:aws:s3:::iamdemo-????-dev/*",
+        "arn:aws:s3:::iamdemo-????-reports/*"
       ],
       "Condition": {
         "BoolIfExists": {

@@ -2,9 +2,10 @@
 
 There are no AWS keys here. boto3 picks up temporary credentials of the
 Lambda's execution role automatically, so this code can do only what that
-role allows (s3:PutObject on reports-bucket).
+role allows (s3:PutObject on the reports bucket).
 
 Event: {"bucket": "<bucket name>"}  - lets the demo ask it to write elsewhere.
+Returns the written key, so the app can read the same report (scenario 3).
 """
 
 from datetime import datetime, timezone
@@ -27,4 +28,4 @@ def handler(event, context):
         err = e.response["Error"]
         return {"ok": False, "error_code": err["Code"], "message": err.get("Message", "")}
 
-    return {"ok": True, "message": f"Wrote {key} to {bucket}"}
+    return {"ok": True, "key": key, "message": f"Wrote {key} to {bucket}"}

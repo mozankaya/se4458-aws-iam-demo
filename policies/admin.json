@@ -1,0 +1,30 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "FullAccessDemoBuckets",
+      "Effect": "Allow",
+      "Action": "s3:*",
+      "Resource": [
+        "arn:aws:s3:::iamdemo-????-dev",
+        "arn:aws:s3:::iamdemo-????-dev/*",
+        "arn:aws:s3:::iamdemo-????-reports",
+        "arn:aws:s3:::iamdemo-????-reports/*"
+      ]
+    },
+    {
+      "Sid": "DenyDeleteWithoutMFA",
+      "Effect": "Deny",
+      "Action": "s3:DeleteObject",
+      "Resource": [
+        "arn:aws:s3:::iamdemo-????-dev/*",
+        "arn:aws:s3:::iamdemo-????-reports/*"
+      ],
+      "Condition": {
+        "BoolIfExists": {
+          "aws:MultiFactorAuthPresent": "false"
+        }
+      }
+    }
+  ]
+}

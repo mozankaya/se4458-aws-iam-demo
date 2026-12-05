@@ -6,7 +6,9 @@
       "Read(./config.yaml)",
       "Read(~/.aws/**)",
       "Bash(terraform apply:*)",
-      "Bash(terraform destroy:*)"
+      "Bash(terraform destroy:*)",
+      "Bash(terraform plan:*)",
+      "Bash(aws:*)"
     ]
   }
 }

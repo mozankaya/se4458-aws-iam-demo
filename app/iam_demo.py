@@ -144,7 +144,8 @@ def assume_role(config: dict, profile: str, role: str, mfa_code: str = ""):
         aws_session_token=creds["SessionToken"],
         region_name=config["region"],
     )
-    expires = creds["Expiration"].strftime("%H:%M UTC")
+    # AWS returns UTC; show it in the computer's local time (Turkey on the demo laptop).
+    expires = creds["Expiration"].astimezone().strftime("%H:%M")
     return Result(True, f"Temporary credentials valid until {expires}"), session
 
 

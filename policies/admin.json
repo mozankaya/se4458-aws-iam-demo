@@ -19,12 +19,7 @@
       "Resource": [
         "arn:aws:s3:::iamdemo-????-dev/*",
         "arn:aws:s3:::iamdemo-????-reports/*"
-      ],
-      "Condition": {
-        "BoolIfExists": {
-          "aws:MultiFactorAuthPresent": "false"
-        }
-      }
+      ]
     }
   ]
 }

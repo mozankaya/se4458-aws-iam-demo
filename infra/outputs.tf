@@ -8,7 +8,10 @@ output "buckets" {
 }
 
 output "roles" {
-  value = { for key, role in aws_iam_role.demo : key => role.arn }
+  value = merge(
+    { for key, role in aws_iam_role.demo : key => role.arn },
+    { "admin-mfa" = aws_iam_role.admin_mfa.arn }
+  )
 }
 
 output "admin_mfa_serial" {
@@ -38,6 +41,7 @@ resource "local_file" "config" {
       developer: ${aws_iam_role.demo["developer"].arn}
       analyst: ${aws_iam_role.demo["analyst"].arn}
       admin: ${aws_iam_role.demo["admin"].arn}
+      admin-mfa: ${aws_iam_role.admin_mfa.arn}
 
     admin_mfa_serial: ${local.admin_mfa_serial}
     lambda_name: ${aws_lambda_function.report.function_name}
